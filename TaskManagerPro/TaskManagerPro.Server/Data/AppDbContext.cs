@@ -15,6 +15,7 @@ namespace TaskManagerPro.Server.Data
         public DbSet<Project> Projects { get; set; }
         public DbSet<Tasks> Tasks { get; set; }
         public DbSet<TaskProgress> TaskProgress { get; set; }
+        public DbSet<Note> Notes { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -52,6 +53,19 @@ namespace TaskManagerPro.Server.Data
                 .WithMany()
                 .HasForeignKey(tp => tp.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // Note configurations
+            modelBuilder.Entity<Note>()
+                .HasOne(n => n.User)
+                .WithMany()
+                .HasForeignKey(n => n.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<Note>()
+                .HasOne(n => n.Project)
+                .WithMany()
+                .HasForeignKey(n => n.ProjectId)
+                .OnDelete(DeleteBehavior.SetNull);
 
         }
     }

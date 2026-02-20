@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import type { User, LoginCredentials, RegisterCredentials } from '../types/auth';
-import { authApi } from '../services/authApi';
+import type { User, LoginCredentials, RegisterCredentials } from '../types';
+import { authApi } from '../api';
 import { toast } from 'react-toastify';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface AuthContextType {
   user: User | null;
@@ -14,79 +16,64 @@ interface AuthContextType {
   updateUser: (user: User) => void;
 }
 
+// ─── Context ──────────────────────────────────────────────────────────────────
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
 };
 
-interface AuthProviderProps {
-  children: React.ReactNode;
-}
+// ─── Provider ─────────────────────────────────────────────────────────────────
 
-export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Restore session from localStorage on app start
   useEffect(() => {
-    // Check for existing token on app start
-    const savedToken = localStorage.getItem('token');
-    if (savedToken) {
-      setToken(savedToken);
-      // Verify token and get user info
+    const saved = localStorage.getItem('token');
+    if (saved) {
+      setToken(saved);
       authApi.getCurrentUser()
-        .then(userData => {
-          setUser(userData);
-        })
-        .catch(() => {
-          // Token is invalid, remove it
-          localStorage.removeItem('token');
-          setToken(null);
-        })
-        .finally(() => {
-          setIsLoading(false);
-        });
+        .then(setUser)
+        .catch(() => localStorage.removeItem('token'))
+        .finally(() => setIsLoading(false));
     } else {
       setIsLoading(false);
     }
   }, []);
 
   const login = async (credentials: LoginCredentials) => {
+    setIsLoading(true);
     try {
-      setIsLoading(true);
-      const response = await authApi.login(credentials);
-      
-      setToken(response.token);
-      setUser(response.user);
-      localStorage.setItem('token', response.token);
-      
-      toast.success(`Welcome back, ${response.user.firstName}!`);
-    } catch (error: any) {
-      toast.error(error.message || 'Login failed');
-      throw error;
+      const res = await authApi.login(credentials);
+      setToken(res.token);
+      setUser(res.user);
+      localStorage.setItem('token', res.token);
+      toast.success(`Welcome back, ${res.user.firstName}!`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Login failed');
+      throw err;
     } finally {
       setIsLoading(false);
     }
   };
 
   const register = async (credentials: RegisterCredentials) => {
+    setIsLoading(true);
     try {
-      setIsLoading(true);
-      const response = await authApi.register(credentials);
-      
-      setToken(response.token);
-      setUser(response.user);
-      localStorage.setItem('token', response.token);
-      
-      toast.success(`Welcome to TaskManagerPro, ${response.user.firstName}!`);
-    } catch (error: any) {
-      toast.error(error.message || 'Registration failed');
-      throw error;
+      const res = await authApi.register(credentials);
+      setToken(res.token);
+      setUser(res.user);
+      localStorage.setItem('token', res.token);
+      toast.success(`Welcome, ${res.user.firstName}!`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Registration failed');
+      throw err;
     } finally {
       setIsLoading(false);
     }
@@ -96,26 +83,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setUser(null);
     setToken(null);
     localStorage.removeItem('token');
-    toast.info('You have been logged out');
+    toast.info('Logged out');
   };
 
-  const updateUser = (updatedUser: User) => {
-    setUser(updatedUser);
-  };
-
-  const value = {
-    user,
-    token,
-    isLoading,
-    isAuthenticated: !!user && !!token,
-    login,
-    register,
-    logout,
-    updateUser,
-  };
+  const updateUser = (updated: User) => setUser(updated);
 
   return (
-    <AuthContext.Provider value={value}>
+    <AuthContext.Provider
+      value={{ user, token, isLoading, isAuthenticated: !!user && !!token, login, register, logout, updateUser }}
+    >
       {children}
     </AuthContext.Provider>
   );

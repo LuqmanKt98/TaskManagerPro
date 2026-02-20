@@ -128,36 +128,9 @@ namespace TaskManagerPro.Server
                     context.Users.AddRange(adminUser, regularUser);
                     context.SaveChanges();
 
-                    // Create sample projects
-                    var project1 = new TaskManagerPro.Server.Models.Project
-                    {
-                        Name = "Mobile App Development",
-                        Description = "Develop a mobile application for task management",
-                        StartDate = DateTime.Today.AddDays(1), // Tomorrow
-                        EndDate = DateTime.Today.AddDays(30), // 30 days from today
-                        Status = TaskManagerPro.Server.Models.ProjectStatus.Planning,
-                        CreatedAt = DateTime.UtcNow
-                    };
-
-                    var project2 = new TaskManagerPro.Server.Models.Project
-                    {
-                        Name = "Website Redesign",
-                        Description = "Redesign company website with modern UI/UX",
-                        StartDate = DateTime.Today.AddDays(5), // 5 days from today
-                        EndDate = DateTime.Today.AddDays(45), // 45 days from today
-                        Status = TaskManagerPro.Server.Models.ProjectStatus.Planning,
-                        CreatedAt = DateTime.UtcNow
-                    };
-
-                    context.Projects.AddRange(project1, project2);
-                    context.SaveChanges();
-
                     Console.WriteLine("Default users created:");
                     Console.WriteLine("Admin: admin@taskmanager.com / admin123");
                     Console.WriteLine("User: user@taskmanager.com / user123");
-                    Console.WriteLine("Sample projects created:");
-                    Console.WriteLine($"1. {project1.Name} ({project1.StartDate:yyyy-MM-dd} to {project1.EndDate:yyyy-MM-dd})");
-                    Console.WriteLine($"2. {project2.Name} ({project2.StartDate:yyyy-MM-dd} to {project2.EndDate:yyyy-MM-dd})");
                 }
             }
 

@@ -1,276 +1,122 @@
 import React, { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { toast } from 'react-toastify';
-import { useMutation } from '@tanstack/react-query';
-import {
-  FiLock,
-  FiUser,
-  FiMail,
-  FiEye,
-  FiEyeOff,
-  FiSave,
-  FiSettings,
-} from 'react-icons/fi';
-import { Card } from '../components/ui/Card';
-import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
 import { useAuth } from '../context/AuthContext';
-import { authApi } from '../services/authApi';
+import { useApp } from '../context/AppContext';
+import { authApi } from '../api';
+import { Input } from '../components/ui/Input';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { toast } from 'react-toastify';
 
-const passwordSchema = z.object({
-  currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: z.string().min(6, 'Password must be at least 6 characters'),
-  confirmPassword: z.string().min(6, 'Please confirm your password'),
-}).refine((data) => data.newPassword === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ["confirmPassword"],
-});
-
-const profileSchema = z.object({
-  firstName: z.string().min(1, 'First name is required').max(50, 'First name too long'),
-  lastName: z.string().min(1, 'Last name is required').max(50, 'Last name too long'),
-  email: z.string().email('Please enter a valid email address'),
-});
-
-type PasswordFormData = z.infer<typeof passwordSchema>;
-type ProfileFormData = z.infer<typeof profileSchema>;
-
-export const Settings: React.FC = () => {
+export default function Settings() {
   const { user, updateUser } = useAuth();
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const { darkMode, toggleDarkMode } = useApp();
 
-  const changePasswordMutation = useMutation({
-    mutationFn: (data: PasswordFormData) => {
-      return authApi.changePassword({
-        currentPassword: data.currentPassword,
-        newPassword: data.newPassword,
-        confirmNewPassword: data.confirmPassword,
-      });
-    },
-    onSuccess: () => {
-      toast.success('Password changed successfully!');
-      passwordReset();
-    },
-    onError: (error: any) => {
-      console.error('Failed to change password:', error);
-      console.error('Error response:', error.response);
-      const errorMessage = error.response?.data || error.message || 'Failed to change password';
-      toast.error(typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage));
-    },
-  });
+  // Profile form
+  const [profile, setProfile] = useState({ firstName: user?.firstName || '', lastName: user?.lastName || '', email: user?.email || '' });
+  const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
+  const [savingProfile, setSavingProfile] = useState(false);
 
-  const updateProfileMutation = useMutation({
-    mutationFn: (data: ProfileFormData) => {
-      return authApi.updateProfile(data);
-    },
-    onSuccess: (updatedUser) => {
-      updateUser(updatedUser);
-      toast.success('Profile updated successfully!');
-    },
-    onError: (error: any) => {
-      console.error('Failed to update profile:', error);
-      console.error('Error response:', error.response);
-      const errorMessage = error.response?.data || error.message || 'Failed to update profile';
-      toast.error(typeof errorMessage === 'string' ? errorMessage : JSON.stringify(errorMessage));
-    },
-  });
+  // Password form
+  const [pwd, setPwd] = useState({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+  const [pwdErrors, setPwdErrors] = useState<Record<string, string>>({});
+  const [savingPwd, setSavingPwd] = useState(false);
 
-  const {
-    register: passwordRegister,
-    handleSubmit: handlePasswordSubmit,
-    formState: { errors: passwordErrors },
-    reset: passwordReset,
-  } = useForm<PasswordFormData>({
-    resolver: zodResolver(passwordSchema),
-  });
+  const setP = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setProfile((prev) => ({ ...prev, [key]: e.target.value }));
 
-  const {
-    register: profileRegister,
-    handleSubmit: handleProfileSubmit,
-    formState: { errors: profileErrors },
-    setValue: setProfileValue,
-  } = useForm<ProfileFormData>({
-    resolver: zodResolver(profileSchema),
-    defaultValues: {
-      firstName: user?.firstName || '',
-      lastName: user?.lastName || '',
-      email: user?.email || '',
-    },
-  });
+  const setPw = (key: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setPwd((prev) => ({ ...prev, [key]: e.target.value }));
 
-  React.useEffect(() => {
-    if (user) {
-      setProfileValue('firstName', user.firstName);
-      setProfileValue('lastName', user.lastName);
-      setProfileValue('email', user.email);
-    }
-  }, [user, setProfileValue]);
-
-  const onPasswordSubmit = (data: PasswordFormData) => {
-    changePasswordMutation.mutate(data);
+  const validateProfile = () => {
+    const e: Record<string, string> = {};
+    if (!profile.firstName) e.firstName = 'Required';
+    if (!profile.lastName) e.lastName = 'Required';
+    if (!profile.email || !/\S+@\S+\.\S+/.test(profile.email)) e.email = 'Valid email required';
+    return e;
   };
 
-  const onProfileSubmit = (data: ProfileFormData) => {
-    updateProfileMutation.mutate(data);
+  const validatePwd = () => {
+    const e: Record<string, string> = {};
+    if (!pwd.currentPassword) e.currentPassword = 'Required';
+    if (!pwd.newPassword || pwd.newPassword.length < 8) e.newPassword = 'Minimum 8 characters';
+    if (pwd.newPassword !== pwd.confirmNewPassword) e.confirmNewPassword = 'Passwords do not match';
+    return e;
   };
 
-  if (!user) {
-    return (
-      <div className="flex items-center justify-center min-h-96">
-        <div className="text-center">
-          <div className="spinner w-8 h-8 mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-400">Loading settings...</p>
-        </div>
-      </div>
-    );
-  }
+  const handleProfileSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs = validateProfile();
+    if (Object.keys(errs).length > 0) { setProfileErrors(errs); return; }
+    setSavingProfile(true);
+    try {
+      const updated = await authApi.updateProfile(profile);
+      updateUser(updated);
+      toast.success('Profile updated');
+    } catch { toast.error('Failed to update profile'); }
+    finally { setSavingProfile(false); }
+  };
+
+  const handlePwdSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs = validatePwd();
+    if (Object.keys(errs).length > 0) { setPwdErrors(errs); return; }
+    setSavingPwd(true);
+    try {
+      await authApi.changePassword(pwd);
+      toast.success('Password changed');
+      setPwd({ currentPassword: '', newPassword: '', confirmNewPassword: '' });
+    } catch { toast.error('Failed to change password'); }
+    finally { setSavingPwd(false); }
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">Settings</h1>
-          <p className="text-gray-600 dark:text-gray-400 mt-2">
-            Manage your account settings and preferences
-          </p>
-        </div>
-        <div className="p-3 rounded-full bg-blue-100 dark:bg-blue-900/20">
-          <FiSettings className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-        </div>
-      </div>
+    <div className="page">
+      <div className="page-header"><h1>Settings</h1></div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Profile Settings */}
-        <Card className="p-6">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900/20">
-              <FiUser className="w-5 h-5 text-green-600 dark:text-green-400" />
+      <div className="settings-grid">
+        {/* Profile */}
+        <Card>
+          <h2 className="card-title">Profile</h2>
+          <form onSubmit={handleProfileSave} className="form-stack" noValidate>
+            <div className="form-row">
+              <Input label="First Name" value={profile.firstName} onChange={setP('firstName')} error={profileErrors.firstName} />
+              <Input label="Last Name" value={profile.lastName} onChange={setP('lastName')} error={profileErrors.lastName} />
             </div>
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
-              Profile Information
-            </h2>
-          </div>
-
-          <form onSubmit={handleProfileSubmit(onProfileSubmit)} className="space-y-4">
-            <Input
-              {...profileRegister('firstName')}
-              label="First Name"
-              placeholder="Enter your first name"
-              leftIcon={<FiUser />}
-              error={profileErrors.firstName?.message}
-            />
-
-            <Input
-              {...profileRegister('lastName')}
-              label="Last Name"
-              placeholder="Enter your last name"
-              leftIcon={<FiUser />}
-              error={profileErrors.lastName?.message}
-            />
-
-            <Input
-              {...profileRegister('email')}
-              type="email"
-              label="Email Address"
-              placeholder="Enter your email"
-              leftIcon={<FiMail />}
-              error={profileErrors.email?.message}
-            />
-
-            <Button
-              type="submit"
-              leftIcon={<FiSave />}
-              isLoading={updateProfileMutation.isPending}
-              className="w-full"
-            >
-              Update Profile
-            </Button>
+            <Input label="Email" type="email" value={profile.email} onChange={setP('email')} error={profileErrors.email} />
+            <Button type="submit" isLoading={savingProfile}>Save Profile</Button>
           </form>
         </Card>
 
-        {/* Password Settings */}
-        <Card className="p-6">
-          <div className="flex items-center space-x-3 mb-6">
-            <div className="p-2 rounded-lg bg-red-100 dark:bg-red-900/20">
-              <FiLock className="w-5 h-5 text-red-600 dark:text-red-400" />
-            </div>
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
-              Change Password
-            </h2>
-          </div>
-
-          <form onSubmit={handlePasswordSubmit(onPasswordSubmit)} className="space-y-4">
-            <div className="relative">
-              <Input
-                {...passwordRegister('currentPassword')}
-                type={showCurrentPassword ? 'text' : 'password'}
-                label="Current Password"
-                placeholder="Enter your current password"
-                leftIcon={<FiLock />}
-                error={passwordErrors.currentPassword?.message}
-              />
-              <button
-                type="button"
-                onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                className="absolute right-3 top-9 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 z-10"
-              >
-                {showCurrentPassword ? <FiEyeOff className="w-5 h-5" /> : <FiEye className="w-5 h-5" />}
-              </button>
-            </div>
-
-            <div className="relative">
-              <Input
-                {...passwordRegister('newPassword')}
-                type={showNewPassword ? 'text' : 'password'}
-                label="New Password"
-                placeholder="Enter your new password"
-                leftIcon={<FiLock />}
-                error={passwordErrors.newPassword?.message}
-              />
-              <button
-                type="button"
-                onClick={() => setShowNewPassword(!showNewPassword)}
-                className="absolute right-3 top-9 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 z-10"
-              >
-                {showNewPassword ? <FiEyeOff className="w-5 h-5" /> : <FiEye className="w-5 h-5" />}
-              </button>
-            </div>
-
-            <div className="relative">
-              <Input
-                {...passwordRegister('confirmPassword')}
-                type={showConfirmPassword ? 'text' : 'password'}
-                label="Confirm New Password"
-                placeholder="Confirm your new password"
-                leftIcon={<FiLock />}
-                error={passwordErrors.confirmPassword?.message}
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-3 top-9 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 z-10"
-              >
-                {showConfirmPassword ? <FiEyeOff className="w-5 h-5" /> : <FiEye className="w-5 h-5" />}
-              </button>
-            </div>
-
-            <Button
-              type="submit"
-              leftIcon={<FiLock />}
-              isLoading={changePasswordMutation.isPending}
-              className="w-full"
-              variant="danger"
-            >
-              Change Password
-            </Button>
+        {/* Password */}
+        <Card>
+          <h2 className="card-title">Change Password</h2>
+          <form onSubmit={handlePwdSave} className="form-stack" noValidate>
+            <Input label="Current Password" type="password" value={pwd.currentPassword} onChange={setPw('currentPassword')} error={pwdErrors.currentPassword} />
+            <Input label="New Password" type="password" value={pwd.newPassword} onChange={setPw('newPassword')} error={pwdErrors.newPassword} />
+            <Input label="Confirm New Password" type="password" value={pwd.confirmNewPassword} onChange={setPw('confirmNewPassword')} error={pwdErrors.confirmNewPassword} />
+            <Button type="submit" isLoading={savingPwd}>Change Password</Button>
           </form>
+        </Card>
+
+        {/* Appearance */}
+        <Card>
+          <h2 className="card-title">Appearance</h2>
+          <div className="settings-row">
+            <div>
+              <p className="settings-label">Dark Mode</p>
+              <p className="text-muted text-sm">Toggle between light and dark theme</p>
+            </div>
+            <button
+              className={`toggle-switch ${darkMode ? 'toggle-on' : ''}`}
+              onClick={toggleDarkMode}
+              type="button"
+              aria-label="Toggle dark mode"
+            >
+              <span className="toggle-thumb" />
+            </button>
+          </div>
         </Card>
       </div>
     </div>
   );
-};
+}
